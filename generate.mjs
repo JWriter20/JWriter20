@@ -8,13 +8,9 @@
 // The token is read from PAT_1 (the project's retryer scans for PAT_<n>).
 import { writeFileSync } from "node:fs";
 import { fetchStats } from "github-readme-stats/src/fetchers/stats.js";
-import { renderStatsCard } from "github-readme-stats/src/cards/stats.js";
 import { calculateRank } from "github-readme-stats/src/calculateRank.js";
 
 const USERNAME = "JWriter20";
-// Orgs I own. fetchStats only counts repos with ownerAffiliations: OWNER, i.e.
-// repos under my personal account, so stars on org repos never show up.
-const ORGS = ["CaptchaKraken", "JobHarvest", "CamoufoxCloud"];
 const TOKEN = process.env.PAT_1;
 
 if (!TOKEN) {
@@ -54,6 +50,53 @@ async function fetchExtraStats() {
   };
 }
 
+// Orgs I own, as a floor. Discovery below finds new ones, but only when the
+// token can list org memberships (classic PAT needs read:org; a fine-grained
+// PAT may see none), so these are always counted too.
+const KNOWN_ORGS = ["CamouBrowser", "CaptchaKraken", "JobHarvest"];
+
+// Discover every org I own/administer instead of relying on a fixed list. A
+// renamed org (CamoufoxCloud -> CamouBrowser) used to crash every run, which
+// froze the card at a stale star count.
+async function fetchOwnedOrgs() {
+  const orgs = [];
+  let after = null;
+  do {
+    const res = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        Authorization: `bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: `query($after: String) {
+          viewer {
+            organizations(first: 100, after: $after) {
+              nodes { login viewerCanAdminister }
+              pageInfo { hasNextPage endCursor }
+            }
+          }
+        }`,
+        variables: { after },
+      }),
+    });
+    const json = await res.json();
+    if (json.errors || !json.data?.viewer) {
+      console.warn(`warning: could not list orgs, using KNOWN_ORGS: ${JSON.stringify(json.errors)}`);
+      break;
+    }
+    const page = json.data.viewer.organizations;
+    for (const org of page.nodes) {
+      if (org.viewerCanAdminister) orgs.push(org.login);
+    }
+    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+  } while (after);
+  // Case-insensitive union with the known list.
+  const seen = new Set(orgs.map((o) => o.toLowerCase()));
+  for (const o of KNOWN_ORGS) if (!seen.has(o.toLowerCase())) orgs.push(o);
+  return orgs;
+}
+
 // Sum stargazers across every repo in each org (forks included, matching how
 // fetchStats counts my personal repos). Private repos are only visible if the
 // token has access to the org.
@@ -81,7 +124,9 @@ async function fetchOrgStars(org) {
     });
     const json = await res.json();
     if (json.errors || !json.data?.organization) {
-      throw new Error(`GraphQL error for org ${org}: ${JSON.stringify(json.errors)}`);
+      // A renamed or deleted org must not take the whole card down with it.
+      console.warn(`warning: skipping org ${org}: ${JSON.stringify(json.errors)}`);
+      return 0;
     }
     const repos = json.data.organization.repositories;
     for (const r of repos.nodes) stars += r.stargazerCount;
@@ -117,7 +162,9 @@ console.log(
   stats.totalCommits,
 );
 
-// Add stars from repos owned by my orgs.
+// Add stars from repos owned by every org I administer.
+const ORGS = await fetchOwnedOrgs();
+console.log("owned orgs: %s", ORGS.join(", "));
 const personalStars = stats.totalStars;
 const orgStars = await Promise.all(ORGS.map(fetchOrgStars));
 stats.totalStars = personalStars + orgStars.reduce((a, b) => a + b, 0);
@@ -145,11 +192,56 @@ stats.rank = calculateRank({
 });
 console.log("rank recomputed: %s (top %d%%)", stats.rank.level, Math.round(stats.rank.percentile));
 
-const svg = renderStatsCard(stats, {
-  show_icons: true,
-  include_all_commits: includeAllCommits,
-  theme: "dark",
-});
+const svg = renderStrip(stats);
 
 writeFileSync("github-stats.svg", svg);
 console.log("Wrote github-stats.svg (totalCommits=%d)", stats.totalCommits);
+
+// Use a compact grid so labels remain readable at GitHub's mobile profile width.
+function renderStrip(s) {
+  const fmt = (value) => value.toLocaleString("en-US");
+  const topPercent = Math.max(1, Math.round(s.rank.percentile));
+  const metrics = [
+    { value: fmt(s.totalStars), label: "Stars", detail: "Personal + orgs" },
+    { value: fmt(s.totalCommits), label: "Commits", detail: "Last 12 months" },
+    { value: fmt(s.totalPRs), label: "Pull requests", detail: "All time" },
+    { value: fmt(s.totalIssues), label: "Issues", detail: "All time" },
+    { value: fmt(s.contributedTo), label: "Repositories", detail: "Contributed to" },
+    { value: s.rank.level, label: "Rank", detail: `Top ${topPercent}%` },
+  ];
+  const cells = metrics.map(({ value, label, detail }, index) => {
+    const x = 24 + (index % 3) * 208;
+    const y = 25 + Math.floor(index / 3) * 116;
+    return `<g transform="translate(${x} ${y})">
+      <text class="label" y="0">${label}</text>
+      <text class="value" y="40">${value}</text>
+      <text class="detail" y="66">${detail}</text>
+    </g>`;
+  }).join("\n    ");
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="624" height="233" viewBox="0 0 624 233" role="img" aria-labelledby="t">
+  <title id="t">GitHub stats: ${s.totalStars} stars, ${s.totalCommits} commits in the last 12 months, ${s.totalPRs} pull requests, ${s.totalIssues} issues, contributed to ${s.contributedTo} repositories, rank ${s.rank.level} (top ${topPercent}%)</title>
+  <style>
+    svg { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .panel { fill: #f6faf8; }
+    .outline, .divider { fill: none; stroke: #cadbd4; }
+    .label { fill: #265748; font-size: 17px; font-weight: 600; }
+    .value { fill: #142b24; font-size: 33px; font-weight: 700; }
+    .detail { fill: #435f55; font-size: 15px; }
+    @media (prefers-color-scheme: dark) {
+      .panel { fill: #13241e; }
+      .outline, .divider { stroke: #345146; }
+      .label { fill: #a0d4bd; }
+      .value { fill: #f0faf4; }
+      .detail { fill: #adc5ba; }
+    }
+  </style>
+  <rect class="panel" x=".5" y=".5" width="623" height="232" rx="14"/>
+  <path class="divider" d="M208 1v231M416 1v231M1 116.5h622"/>
+  <rect class="outline" x=".5" y=".5" width="623" height="232" rx="14"/>
+  <g transform="translate(0 10)">
+    ${cells}
+  </g>
+</svg>
+`;
+}

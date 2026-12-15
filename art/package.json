@@ -1,0 +1,15 @@
+{
+  "name": "readme-art",
+  "private": true,
+  "type": "module",
+  "description": "Renders the README artwork in ../assets. Not used by the stats workflow.",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:profile": "node profile.mjs"
+  },
+  "dependencies": {
+    "devicon": "^2.16.0",
+    "playwright-core": "^1.49.0",
+    "simple-icons": "^16.0.0"
+  }
+}
