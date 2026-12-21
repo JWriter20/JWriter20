@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="624" height="233" viewBox="0 0 624 233" role="img" aria-labelledby="t">
-  <title id="t">GitHub stats: 419 stars, 15704 commits in the last 12 months, 3311 pull requests, 84 issues, contributed to 43 repositories, rank A+ (top 8%)</title>
+  <title id="t">GitHub stats: 434 stars, 16141 commits in the last 12 months, 3398 pull requests, 86 issues, contributed to 43 repositories, rank A+ (top 7%)</title>
   <style>
     svg { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     .panel { fill: #f6faf8; }
@@ -21,22 +21,22 @@
   <g transform="translate(0 10)">
     <g transform="translate(24 25)">
       <text class="label" y="0">Stars</text>
-      <text class="value" y="40">419</text>
+      <text class="value" y="40">434</text>
       <text class="detail" y="66">Personal + orgs</text>
     </g>
     <g transform="translate(232 25)">
       <text class="label" y="0">Commits</text>
-      <text class="value" y="40">15,704</text>
+      <text class="value" y="40">16,141</text>
       <text class="detail" y="66">Last 12 months</text>
     </g>
     <g transform="translate(440 25)">
       <text class="label" y="0">Pull requests</text>
-      <text class="value" y="40">3,311</text>
+      <text class="value" y="40">3,398</text>
       <text class="detail" y="66">All time</text>
     </g>
     <g transform="translate(24 141)">
       <text class="label" y="0">Issues</text>
-      <text class="value" y="40">84</text>
+      <text class="value" y="40">86</text>
       <text class="detail" y="66">All time</text>
     </g>
     <g transform="translate(232 141)">
@@ -47,7 +47,7 @@
     <g transform="translate(440 141)">
       <text class="label" y="0">Rank</text>
       <text class="value" y="40">A+</text>
-      <text class="detail" y="66">Top 8%</text>
+      <text class="detail" y="66">Top 7%</text>
     </g>
   </g>
 </svg>
